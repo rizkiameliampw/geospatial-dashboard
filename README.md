@@ -2,6 +2,8 @@
 
 Aplikasi WebGIS **offline-first**, mandiri, dan **lintas komoditas** untuk tim **Mining Survey & Geoteknik**. Mendukung visualisasi titik koordinat survei `X, Y, Z` (seluruh zona UTM Utara/Selatan), data kadar/kualitas lab lintas komoditas (**Nikel, Batubara, Emas/Tembaga, Bauksit, Umum, maupun Custom JSON**), **Patok Monitoring Lereng (Geotech)** beserta grafik *Time Series*, *Radius Pergeseran XY*, dan *Export Laporan Excel (`.xlsx`)*, **Historical Weekly Orthophoto** (`.kmz` / `.tif` / `.mbtiles` / `.ecw`), **Overlay Terrain / DEM LiDAR** (Hillshade 2D, 3D Terrain, Inspect DEM, Cross-Section), **Layer Shapefile (`.zip` / `.geojson`)** dengan simbologi kustom, serta **UI Pengaturan Site** langsung dari browser.
 
+![Geospatial Survey & Geotech Dashboard](docs/dashboard.png)
+
 ---
 
 ## 1. Fitur Utama
