@@ -1,0 +1,15 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.git/
+.env
+db-data/
+db-data-dev/
+data-local/
+tile-cache/
+tile-cache-dev/
+uploads-archive/
+uploads-archive-dev/
+ortho-data/

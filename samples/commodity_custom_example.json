@@ -1,0 +1,32 @@
+{
+  "key": "tin",
+  "label": "Tin Alluvial (Timah)",
+  "points_tab_label": "Sample Timah",
+  "primary_metric": "sn",
+  "fields": [
+    {
+      "key": "sn",
+      "label": "Sn",
+      "unit": "kg/m3",
+      "decimals": 2,
+      "step": 0.05,
+      "color_mode": "step",
+      "aliases": ["sn", "sn_kg_m3", "kadar_sn", "timah"],
+      "classes": [
+        { "max": 0.2, "color": "#3b82f6", "label": "< 0,20 kg/m3 (Low)" },
+        { "min": 0.2, "max": 0.5, "color": "#22c55e", "label": "0,20 – 0,49 kg/m3 (Marginal)" },
+        { "min": 0.5, "max": 1.0, "color": "#f59e0b", "label": "0,50 – 0,99 kg/m3 (Medium)" },
+        { "min": 1.0, "color": "#ef4444", "label": "≥ 1,00 kg/m3 (High Grade)" }
+      ]
+    },
+    {
+      "key": "fe",
+      "label": "Fe",
+      "unit": "%",
+      "decimals": 2,
+      "step": 0.5,
+      "color_mode": "ramp",
+      "aliases": ["fe", "fe_pct"]
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+x-site-environment: &site-env
+  TZ: ${TZ:-Asia/Makassar}
+  APP_TITLE: ${APP_TITLE:-Geospatial Survey & Geotech Dashboard (Dev)}
+  COMPANY_NAME: ${COMPANY_NAME:-Mining Survey & Geotech}
+  DEPT_NAME: ${DEPT_NAME:-SURVEY / GEOTECH}
+  UTM_EPSG: ${UTM_EPSG:-32751}
+  MAP_CENTER_LON: ${MAP_CENTER_LON:-117.5}
+  MAP_CENTER_LAT: ${MAP_CENTER_LAT:--2.0}
+  MAP_ZOOM: ${MAP_ZOOM:-5.2}
+  COMMODITY_PROFILE: ${COMMODITY_PROFILE:-nickel}
+  COMMODITY_CONFIG_PATH: ${COMMODITY_CONFIG_PATH:-}
+  MODULES: ${MODULES:-points,geotech,ortho,dem,vector}
+  LOCATION_RULES_PROFILE: ${LOCATION_RULES_PROFILE:-none}
+  FIX_TYPO_YEAR_2002: ${FIX_TYPO_YEAR_2002:-false}
+  SEED_SAMPLE_DATA: ${SEED_SAMPLE_DATA:-true}
+  GEOTECH_SAFETY_RADIUS_CM: ${GEOTECH_SAFETY_RADIUS_CM:-10.0}
+  GEOTECH_TARP_THRESHOLDS: ${GEOTECH_TARP_THRESHOLDS:-1.0,5.0,10.0}
+  AD_SERVER: ${AD_SERVER:-}
+  AD_DOMAIN: ${AD_DOMAIN:-}
+  AD_SEARCH_BASE: ${AD_SEARCH_BASE:-}
+  AD_ADMIN_GROUP: ${AD_ADMIN_GROUP:-Survey-Admin}
+  AD_VIEWER_GROUP: ${AD_VIEWER_GROUP:-}
+
+services:
+  geospatial-dashboard-db-dev:
+    image: postgis/postgis:17-3.5-alpine
+    container_name: geospatial-dashboard-db-dev
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Makassar}
+      POSTGRES_DB: ${SC_DB_NAME_DEV:-geospatial_dev}
+      POSTGRES_USER: ${SC_DB_USER:-geo_user}
+      POSTGRES_PASSWORD: "${SC_DB_PASS:?SC_DB_PASS wajib diisi di file .env}"
+    volumes:
+      - ./db-data-dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SC_DB_USER:-geo_user} -d ${SC_DB_NAME_DEV:-geospatial_dev}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - geospatial_dev_net
+
+  geospatial-dashboard-dev:
+    build: .
+    container_name: geospatial-dashboard-dev
+    restart: unless-stopped
+    ports:
+      - "${APP_DEV_PORT:-7106}:8105"
+    command: ["gunicorn", "--bind", "0.0.0.0:8105", "--workers", "2", "--threads", "4", "--worker-class", "gthread", "--timeout", "180", "--reload", "app:app"]
+    volumes:
+      - .:/app
+      - "${NAS_ORTHO_PATH_DEV:-./ortho-data}:/data/orthophoto:ro"
+      - ./tile-cache-dev:/data/tile-cache
+      - ./uploads-archive-dev:/data/uploads
+    environment:
+      <<: *site-env
+      APP_ENV: development
+      DB_ENGINE: postgres
+      DB_HOST: geospatial-dashboard-db-dev
+      DB_PORT: 5432
+      DB_NAME: ${SC_DB_NAME_DEV:-geospatial_dev}
+      DB_USER: ${SC_DB_USER:-geo_user}
+      DB_PASS: "${SC_DB_PASS:?SC_DB_PASS wajib diisi di file .env}"
+      SECRET_KEY: "${SC_SECRET_KEY:?SC_SECRET_KEY wajib diisi di file .env}"
+      ADMIN_PASSWORD: "${SC_ADMIN_PASSWORD:?SC_ADMIN_PASSWORD wajib diisi di file .env}"
+      SC_API_KEY: "${SC_API_KEY:?SC_API_KEY wajib diisi di file .env}"
+      ORTHO_DIR: /data/orthophoto
+      TILE_CACHE_DIR: /data/tile-cache
+      MAX_TILE_CACHE_GB: ${MAX_TILE_CACHE_GB:-5}
+    depends_on:
+      geospatial-dashboard-db-dev:
+        condition: service_healthy
+    networks:
+      - geospatial_dev_net
+
+networks:
+  geospatial_dev_net:
+    driver: bridge

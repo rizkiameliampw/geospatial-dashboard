@@ -1,0 +1,1356 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="text-scale" content="scale" />
+  <title>{{ site_config.app_title }}</title>
+  <script nonce="{{ csp_nonce }}">
+    (function () {
+      var t = localStorage.getItem('theme') || 'light';
+      document.documentElement.setAttribute('data-theme', t);
+      var m = document.querySelector('meta[name="color-scheme"]');
+      if (m) m.content = t;
+    })();
+  </script>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/maplibre-gl.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v={{ asset_v }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/geotech.css') }}?v={{ asset_v }}" />
+</head>
+<body>
+  <!-- ── TOPBAR ───────────────────────────────────────────────────────────── -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="btnMobileDrawer" class="icon-btn mobile-only" aria-label="Buka Panel Filter">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+        </svg>
+      </button>
+      <div class="brand" id="btnBrandFit" title="Klik untuk fokus ke seluruh titik survei">
+        <img class="brand-logo-img" id="brandLogoImg" src="{{ site_config.logo_data_url or url_for('static', filename='favicon.svg') }}" alt="Geospatial Dashboard Logo" width="36" height="36" />
+        <div class="brand-text">
+          <div class="brand-title" id="brandTitleText">{{ site_config.app_title }}</div>
+          <div class="brand-sub" id="topbarSummary">Memuat data koordinat {{ site_config.utm_label }}...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Primary View Mode Switcher centered in Topbar -->
+    <div class="view-mode-bar topbar-view-switcher" role="tablist" aria-label="Pilih Tampilan Dashboard">
+      <button type="button" class="view-mode-btn active" id="btnViewSc" data-view-mode="sc" data-module="points" role="tab" aria-selected="true">
+        <span class="vm-dot vm-dot-sc"></span>
+        <span id="pointsTabLabel">{{ site_config.commodity.points_tab_label }}</span>
+      </button>
+      <button type="button" class="view-mode-btn" id="btnViewGeotech" data-view-mode="geotech" data-module="geotech" role="tab" aria-selected="false">
+        <span class="vm-dot vm-dot-geo"></span>
+        <span>Patok Geotech</span>
+        <span id="geotechTabCount" class="vm-count">0</span>
+      </button>
+    </div>
+
+    <!-- Desktop Right Controls -->
+    <div class="topbar-right desktop-only">
+      <button id="btnToggleSearch" type="button" class="icon-btn topbar-search-btn" title="Cari &amp; lompat ke titik / patok (tekan /)" aria-label="Cari Titik atau Patok" aria-expanded="false">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+      </button>
+      <button id="btnOpenGeotechReport" type="button" class="btn btn-outline btn-sm hidden" title="Export Laporan Geotech Harian / Mingguan ke Excel (.xlsx)">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
+        </svg>
+        Report
+      </button>
+      <button id="btnExportCsvDesktop" class="btn btn-outline btn-sm" title="Unduh titik terfilter ke CSV">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        Unduh CSV
+      </button>
+      <button id="btnOpenUploadDesktop" class="btn btn-primary btn-sm hidden">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        Upload &amp; Kelola
+      </button>
+
+      <!-- Compact User Icon + Dropdown Popover -->
+      <div class="user-menu-wrap" id="userMenuWrap">
+        <button
+          id="btnUserMenu"
+          type="button"
+          class="user-avatar-btn"
+          aria-haspopup="true"
+          aria-expanded="false"
+          title="Menu Akun &amp; Tema"
+        >
+          <svg id="userAvatarIcon" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+          <span id="userAvatarInitials" class="avatar-btn-initials hidden">SA</span>
+          <span id="userOnlineDot" class="avatar-status-dot hidden"></span>
+        </button>
+
+        <div id="userDropdown" class="user-dropdown hidden" role="menu">
+          <!-- Logged-out state -->
+          <div id="userDropdownGuest" class="ud-section">
+            <div class="ud-profile-row">
+              <div class="ud-avatar-circle guest">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+                </svg>
+              </div>
+              <div class="ud-profile-info">
+                <div class="ud-name">Mode Viewer</div>
+                <div class="ud-role">Akses baca peta &amp; filter</div>
+              </div>
+            </div>
+            <button id="btnOpenLoginDesktop" type="button" class="btn btn-primary btn-sm w-full ud-action-btn">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/>
+              </svg>
+              {% if site_config.ad_enabled %}Login {{ site_config.ad_admin_group_label }}{% else %}Login Admin{% endif %}
+            </button>
+          </div>
+
+          <!-- Logged-in state -->
+          <div id="userDropdownAuthed" class="ud-section hidden">
+            <div class="ud-profile-row">
+              <div class="ud-avatar-circle authed" id="udAvatarInitials">SA</div>
+              <div class="ud-profile-info">
+                <div class="ud-name" id="userNameDesktop">Survey-Admin</div>
+                <div class="ud-role" id="userAuthSource">Active Directory User</div>
+                <div class="ud-badges">
+                  <span class="ud-role-pill" id="userRoleBadge">Hak Akses : Administrator</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Theme Switcher Slider (Sun / Moon) -->
+          <div class="ud-divider"></div>
+          <div class="ud-theme-row">
+            <span class="ud-theme-label">
+              <span id="themeModeText">Mode Terang</span>
+            </span>
+            <label class="theme-slider" title="Ganti tema Terang / Gelap">
+              <input type="checkbox" id="chkThemeDesktop" aria-label="Aktifkan Mode Gelap" />
+              <span class="theme-slider-track">
+                <svg class="ts-icon ts-sun" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>
+                </svg>
+                <svg class="ts-icon ts-moon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                </svg>
+                <span class="theme-slider-thumb"></span>
+              </span>
+            </label>
+          </div>
+
+          <!-- Red Logout Button (when logged in) -->
+          <div id="userDropdownLogoutWrap" class="ud-logout-wrap hidden">
+            <div class="ud-divider"></div>
+            <button id="btnLogoutDesktop" type="button" class="btn btn-danger btn-sm w-full">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+              </svg>
+              Logout
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ── MAIN WORKSPACE ───────────────────────────────────────────────────── -->
+  <div class="workspace">
+    <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
+
+    <!-- LEFT SIDEBAR / DRAWER -->
+    <aside id="sidebarPanel" class="sidebar is-floating-hud">
+      <div class="sidebar-scroll">
+        <!-- Row 1: Info KPI Icon (i) + Expandable KPI Strip -->
+        <div class="hud-kpi-row">
+          <button
+            id="btnHudKpiToggle"
+            type="button"
+            class="hud-master-icon"
+            data-tooltip="Info Ringkasan KPI"
+            aria-label="Info Ringkasan KPI"
+            aria-expanded="false"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+            </svg>
+          </button>
+
+          <div id="hudKpiDrawer" class="hud-kpi-drawer is-closed">
+            <!-- 1. Compact Floating KPI Strip (Sample Check) -->
+            <section class="panel-section kpi-strip-section" data-view-only="sc">
+              <div class="kpi-strip-bar">
+                <div class="kpi-strip-item">
+                  <span class="ks-lbl">Titik</span>
+                  <strong class="ks-val accent" id="kpiCount">0</strong>
+                </div>
+                <div class="kpi-strip-item" id="kpiAssayWrap">
+                  <span class="ks-lbl">Lab</span>
+                  <strong class="ks-val" id="kpiAssayCount">0</strong>
+                </div>
+                <div class="kpi-strip-item" id="kpiPrimaryMetricWrap">
+                  <span class="ks-lbl" id="kpiPrimaryMetricLabel">Ni</span>
+                  <strong class="ks-val" id="kpiNiAvg">-</strong>
+                </div>
+                <div class="kpi-strip-item">
+                  <span class="ks-lbl">Z (m)</span>
+                  <strong class="ks-val" id="kpiZRange">-</strong>
+                </div>
+              </div>
+            </section>
+
+            <!-- 1b. Compact Floating KPI Strip (Patok Monitoring Geotech) -->
+            <section class="panel-section kpi-strip-section hidden" data-view-only="geotech">
+              <div class="kpi-strip-bar">
+                <div class="kpi-strip-item">
+                  <span class="ks-lbl">Patok</span>
+                  <strong class="ks-val accent" id="kpiGeoCount">0</strong>
+                </div>
+                <div class="kpi-strip-item">
+                  <span class="ks-lbl">Area</span>
+                  <strong class="ks-val" id="kpiGeoAreas">0</strong>
+                </div>
+                <div class="kpi-strip-item">
+                  <span class="ks-lbl">Aman</span>
+                  <strong class="ks-val" id="kpiGeoSafe">0</strong>
+                </div>
+                <div class="kpi-strip-item">
+                  <span class="ks-lbl">Update</span>
+                  <strong class="ks-val" id="kpiGeoLatest">-</strong>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- Row 2: Gear Master Icon (toggles cascading settings icons below) -->
+        <button
+          id="btnHudGearToggle"
+          type="button"
+          class="hud-master-icon"
+          data-tooltip="Pengaturan &amp; Layer Peta"
+          aria-label="Pengaturan dan Layer Peta"
+          aria-expanded="false"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+
+        <!-- Cascading Settings Dock (hidden by default until Gear icon is active) -->
+        <div id="hudSettingsChain" class="hud-settings-chain is-chain-closed">
+
+        <section class="panel-section geotech-section hidden" data-view-only="geotech" data-module="geotech" data-collapsible="geotech">
+          <div class="section-head">
+            <h2 class="section-title">Patok Monitoring Geotech</h2>
+            <button id="btnGeotechFocus" class="btn-link btn-xs" type="button" title="Zoom ke semua patok geotech">Fokus Semua</button>
+          </div>
+
+          <div class="geotech-ctrl-row">
+            <div class="field-group flex-1">
+              <label for="geotechAreaSelect">Filter Area / Pit</label>
+              <select id="geotechAreaSelect" class="form-select form-select-sm">
+                <option value="">Semua Area</option>
+              </select>
+            </div>
+            <div class="field-group flex-1">
+              <label for="geotechShapeSelect">Simbol Patok</label>
+              <select id="geotechShapeSelect" class="form-select form-select-sm">
+                <option value="triangle" selected>Segitiga (&#9650;)</option>
+                <option value="square">Kotak (&#9632;)</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="geotechLegendMini" class="geotech-legend-mini">
+            <span class="geo-dot"><i class="geo-sw-aman"></i>&lt;{{ "%g"|format(site_config.geotech_tarp_thresholds[0]) }} cm Aman</span>
+            <span class="geo-dot"><i class="geo-sw-medium"></i>{{ "%g"|format(site_config.geotech_tarp_thresholds[0]) }}–{{ "%g"|format(site_config.geotech_tarp_thresholds[1]) }} cm Medium</span>
+            <span class="geo-dot"><i class="geo-sw-tinggi"></i>{{ "%g"|format(site_config.geotech_tarp_thresholds[1]) }}–{{ "%g"|format(site_config.geotech_tarp_thresholds[2]) }} cm Tinggi</span>
+            <span class="geo-dot"><i class="geo-sw-extreme"></i>&gt;{{ "%g"|format(site_config.geotech_tarp_thresholds[2]) }} cm Extreme</span>
+          </div>
+
+          <div id="geotechStatusNote" class="ortho-status">Memuat data patok geotech...</div>
+          <div id="geotechStakeList" class="geotech-stake-list"></div>
+        </section>
+
+        <!-- 2. Filter Survey Points -->
+        <section class="panel-section" data-view-only="sc" data-module="points" data-collapsible="sc-filter">
+          <div class="section-head">
+            <h2 class="section-title">Filter Titik Koordinat</h2>
+            <button id="btnResetFilters" class="btn-link hidden">Reset Semua</button>
+          </div>
+
+          <div class="field-group">
+            <label for="filterIdInput">Filter Kolom ID</label>
+            <input
+              id="filterIdInput"
+              type="text"
+              class="form-input"
+              spellcheck="false"
+              autocomplete="off"
+              placeholder="Ketik ID (bisa sebagian / pisah koma)..."
+            />
+          </div>
+
+          <div class="field-group">
+            <div class="field-label-row">
+              <span id="contractorLabel" class="field-label">Kontraktor</span>
+              <span id="contractorSelectedInfo" class="field-hint">Semua</span>
+            </div>
+            <div id="contractorChips" class="chip-group" role="group" aria-labelledby="contractorLabel"></div>
+          </div>
+
+          <div class="field-group">
+            <div class="field-label-row">
+              <label for="lokasiSearchInput">Lokasi / Pit</label>
+              <button id="btnClearLokasi" class="btn-link btn-xs hidden" type="button">Pilih Semua</button>
+            </div>
+            <input
+              id="lokasiSearchInput"
+              type="text"
+              class="form-input form-input-sm"
+              placeholder="Cari nama lokasi / pit / area..."
+            />
+            <div id="lokasiChecklist" class="checklist-box"></div>
+          </div>
+
+          <div class="field-group">
+            <label for="filterMonthSelect">Pintasan Bulan (MTD)</label>
+            <select id="filterMonthSelect" class="form-select">
+              <option value="">-- Semua Bulan --</option>
+            </select>
+          </div>
+
+          <div class="date-row">
+            <div class="field-group">
+              <label for="filterDateFrom">Dari Tanggal</label>
+              <input id="filterDateFrom" type="date" class="form-input form-input-sm" />
+            </div>
+            <div class="field-group">
+              <label for="filterDateTo">Sampai Tanggal</label>
+              <input id="filterDateTo" type="date" class="form-input form-input-sm" />
+            </div>
+          </div>
+
+          <div class="field-group" id="assayStatusFilterWrap">
+            <label for="filterAssayStatus">Status Data Kadar / Kualitas</label>
+            <select id="filterAssayStatus" class="form-select form-select-sm">
+              <option value="">Semua Titik</option>
+              <option value="filled" id="optAssayFilled">Sudah Ada Data Lab</option>
+              <option value="empty">Belum Ada Hasil Lab (Kosong)</option>
+            </select>
+          </div>
+
+          <div class="date-row" id="primaryMetricFilterWrap">
+            <div class="field-group">
+              <label for="filterNiMin" id="lblPrimaryMetricMin">Ni Min (%)</label>
+              <input id="filterNiMin" type="number" step="0.05" class="form-input form-input-sm" placeholder="Min" />
+            </div>
+            <div class="field-group">
+              <label for="filterNiMax" id="lblPrimaryMetricMax">Ni Maks (%)</label>
+              <input id="filterNiMax" type="number" step="0.05" class="form-input form-input-sm" placeholder="Maks" />
+            </div>
+          </div>
+
+          <div class="filter-actions">
+            <button id="btnApplyFilters" class="btn btn-primary btn-sm flex-1" type="button">Terapkan Filter</button>
+            <button id="btnFitFiltered" class="btn btn-outline btn-sm" type="button" title="Zoom ke hasil filter">Fokus Peta</button>
+          </div>
+        </section>
+
+        <!-- 3. Historical Weekly Orthophoto -->
+        <section class="panel-section ortho-section" data-module="ortho" data-collapsible="ortho">
+          <div class="section-head">
+            <h2 class="section-title">Layer Orthophoto (NAS)</h2>
+            <label class="switch-wrap" title="Aktifkan/nonaktifkan layer orthophoto">
+              <input type="checkbox" id="toggleOrthoLayer" />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div class="ortho-selector-row">
+            <div class="ortho-col-year">
+              <label for="orthoYearSelect">Tahun</label>
+              <select id="orthoYearSelect" class="form-select form-select-sm">
+                <option value="">YYYY</option>
+              </select>
+            </div>
+            <div class="ortho-col-week">
+              <label for="orthoWeekSelect">Minggu (Week 1–52)</label>
+              <select id="orthoWeekSelect" class="form-select form-select-sm">
+                <option value="">Pilih Week</option>
+              </select>
+            </div>
+            <div class="ortho-col-go">
+              <label>&nbsp;</label>
+              <button id="btnOrthoGo" class="btn btn-primary btn-sm btn-go" type="button">Go</button>
+            </div>
+          </div>
+
+          <div class="ortho-nav-row">
+            <button id="btnOrthoPrev" class="btn btn-outline btn-xs" type="button" title="Minggu sebelumnya">&larr; Prev Week</button>
+            <button id="btnOrthoFocus" class="btn btn-outline btn-xs" type="button" title="Zoom ke batas citra orthophoto">Fokus Ortho</button>
+            <button id="btnOrthoNext" class="btn btn-outline btn-xs" type="button" title="Minggu berikutnya">Next Week &rarr;</button>
+          </div>
+
+          <div class="ortho-extra-row">
+            <div class="slider-header">
+              <span>Transparansi Orthophoto</span>
+              <strong id="orthoOpacityVal">85%</strong>
+            </div>
+            <input id="orthoOpacitySlider" type="range" min="10" max="100" value="85" class="range-slider" />
+            <button id="btnSyncWeekDates" class="btn btn-ghost btn-xs w-full mt-4" type="button">
+              Samakan Filter Tanggal Titik dengan Week Terpilih
+            </button>
+          </div>
+
+          <div id="orthoStatusNote" class="ortho-status">Memeriksa katalog orthophoto NAS...</div>
+        </section>
+
+        <!-- 3b. LiDAR DEM Terrain & Hillshade -->
+        <section class="panel-section dem-section" data-module="dem" data-collapsible="dem">
+          <div class="section-head">
+            <h2 class="section-title">Terrain / DEM LiDAR (NAS)</h2>
+            <label class="switch-wrap" title="Aktifkan/nonaktifkan overlay Hillshade DEM di atas Orthophoto">
+              <input type="checkbox" id="toggleDemHillshade" />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div class="geotech-ctrl-row">
+            <div class="field-group flex-1">
+              <label for="demAreaSelect">Area DEM LiDAR</label>
+              <select id="demAreaSelect" class="form-select form-select-sm">
+                <option value="all">Semua Area (Otomatis)</option>
+              </select>
+            </div>
+            <div class="geotech-focus-wrap">
+              <label>&nbsp;</label>
+              <button id="btnDemFocus" class="btn btn-outline btn-sm" type="button" title="Zoom ke cakupan DEM LiDAR">Fokus DEM</button>
+            </div>
+          </div>
+
+          <div class="dem-toggle-row">
+            <span class="dem-toggle-label">Mode 3D Terrain <small>(klik kanan + geser)</small></span>
+            <label class="switch-wrap" title="Aktifkan elevasi 3D LiDAR asli di peta">
+              <input type="checkbox" id="toggleDem3d" />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div class="ortho-extra-row">
+            <div class="slider-header">
+              <span>Intensitas Hillshade</span>
+              <strong id="demShadeVal">55%</strong>
+            </div>
+            <input id="demShadeSlider" type="range" min="10" max="100" value="55" class="range-slider" />
+
+            <div class="slider-header mt-4">
+              <span>Exaggeration 3D</span>
+              <strong id="demExagVal">1.5x</strong>
+            </div>
+            <input id="demExagSlider" type="range" min="1" max="3" step="0.1" value="1.5" class="range-slider" />
+          </div>
+
+          <div id="demStatusNote" class="ortho-status">Memeriksa katalog DEM LiDAR di NAS...</div>
+        </section>
+
+        <!-- 3c. Shapefile / Vector Overlay Layers -->
+        <section class="panel-section vector-section" data-module="vector" data-collapsible="vector">
+          <div class="section-head">
+            <h2 class="section-title">Layer Shapefile (SHP)</h2>
+          </div>
+
+          <div id="vectorStatusNote" class="ortho-status">Memuat daftar layer shapefile...</div>
+          <div id="vectorLayerList" class="vec-layer-list"></div>
+        </section>
+
+        <!-- 4. Map Basemap, Color & Label Controls -->
+        <section class="panel-section" data-collapsible="basemap">
+          <div class="section-head">
+            <h2 class="section-title" id="mapDisplaySectionTitle">Tampilan Peta &amp; Label ID</h2>
+          </div>
+
+          <div class="field-group">
+            <label for="basemapSelect">Basemap Online (Gratis)</label>
+            <select id="basemapSelect" class="form-select form-select-sm">
+              <option value="google_sat" selected>Google Satellite (Resolusi Tinggi)</option>
+              <option value="google_hyb">Google Hybrid (Satelit + Label)</option>
+              <option value="satellite">Esri World Imagery (Satelit)</option>
+              <option value="osm">OpenStreetMap Standard</option>
+              <option value="topo">Topografi Kontur (OpenTopoMap)</option>
+              <option value="light">Peta Terang Bersih (Carto Positron)</option>
+              <option value="dark">Peta Gelap Kontras (Carto Dark)</option>
+            </select>
+          </div>
+
+          <div class="field-group" data-view-only="sc">
+            <label for="colorModeSelect">Skema Warna Titik</label>
+            <select id="colorModeSelect" class="form-select form-select-sm">
+              <option value="elevation" selected>Elevasi Z (Gradasi mdpl)</option>
+              <option value="ni">Kadar Ni (%) — 5 Kelas Bijih</option>
+              <option value="fe">Kadar Fe (%)</option>
+              <option value="mgo">Kadar MgO (%)</option>
+              <option value="sio2">Kadar SiO2 (%)</option>
+              <option value="co">Kadar Co (%)</option>
+              <option value="assay_status">Status Data Lab (Ada vs Kosong)</option>
+              <option value="contractor">Berdasarkan Kontraktor</option>
+              <option value="lokasi">Berdasarkan Lokasi / Pit</option>
+            </select>
+          </div>
+
+          <div class="field-group" data-view-only="sc">
+            <label for="labelModeSelect">Tampilan Label Kolom ID</label>
+            <select id="labelModeSelect" class="form-select form-select-sm">
+              <option value="auto" selected>Otomatis Rapi (Anti Tumpang-Tindih)</option>
+              <option value="all">Tampilkan Semua Label (Saat Zoom Dekat)</option>
+              <option value="off">Sembunyikan Label ID</option>
+            </select>
+          </div>
+
+          <div class="field-group" data-view-only="sc">
+            <div class="slider-header">
+              <label for="pointSizeSlider">Ukuran Titik</label>
+              <strong id="pointSizeVal">5.5 px</strong>
+            </div>
+            <input id="pointSizeSlider" type="range" min="2.5" max="10" step="0.5" value="5.5" class="range-slider" />
+          </div>
+        </section>
+
+        <!-- Mobile-only bottom user controls (per Ceria Mobile Standard) -->
+        <section class="panel-section mobile-only mobile-drawer-footer">
+          <div class="ud-theme-row mobile-theme-row">
+            <span class="ud-theme-label" id="themeModeTextMobile">Mode Terang</span>
+            <label class="theme-slider" title="Ganti tema Terang / Gelap">
+              <input type="checkbox" id="chkThemeMobile" aria-label="Aktifkan Mode Gelap" />
+              <span class="theme-slider-track">
+                <svg class="ts-icon ts-sun" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>
+                </svg>
+                <svg class="ts-icon ts-moon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                </svg>
+                <span class="theme-slider-thumb"></span>
+              </span>
+            </label>
+          </div>
+          <button id="btnExportCsvMobile" class="btn btn-outline btn-sm w-full">Unduh CSV Terfilter</button>
+          <button id="btnOpenUploadMobile" class="btn btn-primary btn-sm w-full hidden">Upload &amp; Kelola</button>
+          <div id="userChipMobile" class="ud-mobile-card hidden">
+            <div class="ud-name" id="userNameMobile">Administrator</div>
+            <div class="ud-role" id="userRoleMobile">Local Account</div>
+            <button id="btnLogoutMobile" type="button" class="btn btn-danger btn-sm w-full mt-4">Logout</button>
+          </div>
+          <button id="btnOpenLoginMobile" class="btn btn-outline btn-sm w-full">{% if site_config.ad_enabled %}Login {{ site_config.ad_admin_group_label }}{% else %}Login Admin{% endif %}</button>
+        </section>
+        </div><!-- /#hudSettingsChain -->
+      </div>
+    </aside>
+
+    <!-- MAP VIEWPORT -->
+    <main class="map-stage">
+      <div id="mapCanvas" class="map-canvas"></div>
+
+      <!-- Floating Instant Search Bar (toggled by topbar search icon or '/' key) -->
+      <div id="floatingSearchWrap" class="floating-search-wrap search-wrap hidden" role="search">
+        <div class="search-box floating-search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input
+            id="quickSearchInput"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Cari &amp; lompat ke ID titik (contoh: SC162563)..."
+            aria-label="Cari ID Titik"
+          />
+          <button id="btnClearQuickSearch" class="search-clear hidden" aria-label="Bersihkan">&times;</button>
+          <button id="btnCloseFloatingSearch" type="button" class="search-close-btn" title="Tutup pencarian (Esc)" aria-label="Tutup pencarian">&times;</button>
+        </div>
+        <div id="quickSearchDropdown" class="search-dropdown hidden"></div>
+      </div>
+
+      <!-- Floating DEM LiDAR Map Tools (Top-Right, left of MapLibre zoom controls) -->
+      <div id="demMapTools" class="dem-map-tools" data-module="dem" aria-label="Alat DEM LiDAR">
+        <button id="btnDemInspect" class="dem-map-btn" type="button" data-tooltip="Inspect DEM" aria-label="Inspect DEM">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>
+          </svg>
+          <span class="dem-map-btn-lbl">Inspect DEM</span>
+        </button>
+        <button id="btnDemSection" class="dem-map-btn" type="button" data-tooltip="Cross-Section" aria-label="Cross-Section">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="3 17 9 11 13 15 21 7"/><line x1="3" y1="20" x2="21" y2="20"/>
+          </svg>
+          <span class="dem-map-btn-lbl">Cross-Section</span>
+        </button>
+        <div id="demToolHint" class="dem-map-hint hidden"></div>
+      </div>
+
+      <!-- Desktop Collapsible Sidebar Toggle (hidden in Floating HUD mode) -->
+      <button
+        id="btnToggleSidebar"
+        type="button"
+        class="sidebar-collapse-btn desktop-only hidden"
+        aria-expanded="true"
+        aria-label="Sembunyikan Sidebar"
+        title="Sembunyikan / Tampilkan Sidebar"
+      >
+        <svg class="scb-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 18 9 12 15 6"/>
+        </svg>
+        <span class="scb-label">Panel</span>
+      </button>
+
+      <!-- Loading Overlay -->
+      <div id="mapLoading" class="map-loading">
+        <div class="spinner"></div>
+        <div id="mapLoadingText">Memuat titik koordinat X, Y, Z...</div>
+      </div>
+
+      <!-- Floating Legend Card -->
+      <div id="mapLegend" class="map-legend">
+        <div class="legend-title" id="legendTitle">Elevasi Z (mdpl)</div>
+        <div id="legendBody" class="legend-body"></div>
+      </div>
+
+      <!-- Unified Right-Side Geotech Inspector Panel (Draggable, Anti-Overlap) -->
+      <aside id="geotechTsPanel" class="geotech-ts-panel hidden" aria-label="Inspektor Patok Geotech">
+        <div id="geotechTsDragHandle" class="geotech-ts-head is-draggable" title="Seret untuk menggeser panel">
+          <div class="geotech-ts-title-wrap">
+            <div class="geotech-ts-title">
+              <span class="geo-drag-grip" aria-hidden="true">&#8942;&#8942;</span>
+              <span id="geotechTsTitle">Inspektor Patok Geotech</span>
+            </div>
+            <div class="geotech-ts-sub" id="geotechTsSub">Pilih patok di peta untuk melihat detail</div>
+          </div>
+          <div class="geotech-ts-actions">
+            <select id="geotechTsSelect" class="form-select form-select-sm geotech-ts-select" aria-label="Pilih Patok Geotech"></select>
+            <button id="btnCloseGeotechTs" type="button" class="geotech-ts-close" aria-label="Tutup panel">&times;</button>
+          </div>
+        </div>
+
+        <div class="geotech-inspector-body">
+          <div id="geotechDetailWrap" class="geotech-detail-wrap"></div>
+
+          <div class="geotech-card-block">
+            <div class="geotech-chart-heading" id="geotechTsChartTitle">Time Series Deviasi dari Base</div>
+            <div class="geotech-ts-modebar">
+              <div class="geotech-ts-pills" role="group" aria-label="Mode Grafik Time Series">
+                <button type="button" class="geotech-pill active" data-ts-mode="radius">Radius Base (cm)</button>
+                <button type="button" class="geotech-pill" data-ts-mode="components">&Delta;X/&Delta;Y/&Delta;Z Base</button>
+                <button type="button" class="geotech-pill" data-ts-mode="daily">Harian (cm)</button>
+              </div>
+              <span id="geotechTsBadge" class="geo-status-badge">Aman</span>
+            </div>
+            <div id="geotechTsChartWrap" class="geotech-ts-chart-wrap"></div>
+            <div id="geotechTsFooter" class="geotech-ts-footer"></div>
+          </div>
+
+          <div id="geotechRadiusWrap" class="geo-radius-box"></div>
+        </div>
+      </aside>
+
+      <!-- Floating Cross-Section DEM LiDAR Profile Panel -->
+      <section id="demSectionPanel" class="dem-section-panel hidden" aria-label="Profil Cross-Section DEM LiDAR">
+        <div id="demSectionDragHandle" class="dem-section-head is-draggable" title="Seret untuk menggeser panel">
+          <div class="dem-section-title-wrap">
+            <span class="geo-drag-grip" aria-hidden="true">&#8942;&#8942;</span>
+            <strong id="demSectionTitle">Cross-Section DEM LiDAR</strong>
+            <span id="demSectionStats" class="dem-section-stats">Klik 2 titik (A → B) di peta untuk membuat profil elevasi</span>
+          </div>
+          <div class="dem-section-actions">
+            <button id="btnDemSectionScale" class="btn btn-outline btn-xs" type="button" title="Ubah skala sumbu elevasi: Auto vs 1:1 (True Scale)">Skala: Auto</button>
+            <button id="btnDemSectionCsv" class="btn btn-outline btn-xs" type="button" disabled title="Unduh profil elevasi ke CSV">Export CSV</button>
+            <button id="btnDemSectionClear" class="btn btn-ghost btn-xs" type="button" title="Hapus garis dan gambar ulang">Gambar Ulang</button>
+            <button id="btnDemSectionClose" class="geotech-ts-close" type="button" aria-label="Tutup panel section">&times;</button>
+          </div>
+        </div>
+        <div id="demSectionChartWrap" class="dem-section-chart-wrap">
+          <div class="dem-section-empty">Klik titik awal <strong>A</strong> lalu titik akhir <strong>B</strong> pada area DEM LiDAR di peta.</div>
+        </div>
+        <div id="demSectionHoverBar" class="dem-section-hover-bar">
+          Geser kursor pada grafik untuk melihat elevasi &amp; posisi di peta.
+        </div>
+      </section>
+
+      <!-- Bottom Coordinate & Zoom Readout Bar -->
+      <div class="coord-bar">
+        <span id="coordUtmText">{{ site_config.utm_label }}: X - , Y -</span>
+        <span class="coord-sep">|</span>
+        <span id="coordWgsText">Lat/Lon: -</span>
+        <span class="coord-sep">|</span>
+        <span id="coordZoomText">Zoom: -</span>
+      </div>
+    </main>
+  </div>
+
+  <!-- ── MODAL LOGIN ADMIN (LOCAL / ACTIVE DIRECTORY) ─────────────────────── -->
+  <dialog id="loginModal" class="modal-dialog modal-sm" closedby="any" aria-labelledby="loginTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="loginTitle">{% if site_config.ad_enabled %}Login {{ site_config.ad_admin_group_label }}{% else %}Login Administrator{% endif %}</h3>
+        <button type="button" class="modal-close" data-close="loginModal" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="loginForm" class="modal-body">
+        <p class="modal-desc" id="loginModalDesc">
+          {% if site_config.ad_enabled %}
+          Gunakan akun Active Directory grup <strong>{{ site_config.ad_admin_group_label }}</strong> atau akun Administrator lokal untuk mengelola data.
+          {% else %}
+          Masukkan akun <strong>Administrator</strong> lokal (default username: <code>admin</code>) untuk mengunggah &amp; mengelola data survei.
+          {% endif %}
+        </p>
+        <div id="loginError" class="alert alert-error hidden"></div>
+        <div class="field-group">
+          <label for="loginUsername">{% if site_config.ad_enabled %}Username AD / Lokal{% else %}Username{% endif %}</label>
+          <input id="loginUsername" name="username" type="text" class="form-input" placeholder="{% if site_config.ad_enabled %}nama.user{% else %}admin{% endif %}" autocomplete="username" spellcheck="false" autocapitalize="off" required />
+        </div>
+        <div class="field-group">
+          <label for="loginPassword">Password</label>
+          <input id="loginPassword" name="password" type="password" class="form-input" placeholder="••••••••" autocomplete="current-password" required />
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" data-close="loginModal">Batal</button>
+          <button type="submit" id="btnSubmitLogin" class="btn btn-primary">Masuk</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- ── MODAL ADMIN: UPLOAD TITIK, UPDATE KADAR LAB & RAPIHKAN LOKASI ────── -->
+  <dialog id="uploadModal" class="modal-dialog modal-lg" closedby="any" aria-labelledby="uploadTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="uploadTitle">Kelola Data Survey, Kadar Lab &amp; Lokasi</h3>
+        <button type="button" class="modal-close" data-close="uploadModal" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-tabs" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="tabSurvey" data-module="points" role="tab" aria-selected="true">1. Upload Titik Survey</button>
+        <button type="button" class="tab-btn" id="btnTabAssay" data-tab="tabAssay" data-module="points" data-requires-metrics="true" role="tab" aria-selected="false">2. Update Kadar Lab</button>
+        <button type="button" class="tab-btn" data-tab="tabLokasi" data-module="points" role="tab" aria-selected="false">3. Rapihkan Lokasi</button>
+        <button type="button" class="tab-btn" data-tab="tabGeotech" data-module="geotech" role="tab" aria-selected="false">4. Patok Geotech</button>
+        <button type="button" class="tab-btn" data-tab="tabVector" data-module="vector" role="tab" aria-selected="false">5. Layer SHP</button>
+        <button type="button" class="tab-btn" data-tab="tabSettings" role="tab" aria-selected="false">6. Pengaturan Site</button>
+      </div>
+      <div class="modal-body">
+        <!-- TAB 1: UPLOAD TITIK SURVEY (A-J / A-N) -->
+        <div id="tabSurvey" class="tab-pane active">
+          <div class="upload-dropzone" id="uploadDropzone">
+            <input type="file" id="uploadFileInput" accept=".xlsx,.csv" class="hidden" aria-label="Pilih file survey" />
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="var(--accent)" stroke-width="1.8">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <div class="dropzone-title">Klik atau seret file <strong>.xlsx</strong> atau <strong>.csv</strong> titik survei ke sini</div>
+            <div class="dropzone-sub" id="surveyDropzoneSub">
+              Kolom wajib: <code>X, Y, ID</code> (plus <code>Z, Lokasi, Contractor, Tanggal</code> &amp; opsional kolom kadar sesuai profil komoditas). Baris duplikat tidak menimpa kadar yang sudah ada.
+            </div>
+            <div id="selectedFileBadge" class="selected-file hidden"></div>
+          </div>
+
+          <div class="upload-action-bar">
+            <a href="/api/templates/survey.xlsx" class="btn btn-outline btn-sm" download>Unduh Template (.xlsx)</a>
+            <a href="/api/templates/survey.csv" class="btn btn-outline btn-sm" download>Template (.csv)</a>
+            <button id="btnStartUpload" class="btn btn-primary" type="button" disabled>Proses &amp; Simpan Titik Survey</button>
+          </div>
+
+          <div id="uploadResultBox" class="upload-result hidden"></div>
+
+          <div class="batch-history-wrap">
+            <div class="section-head">
+              <h4 class="section-title">Riwayat Batch Upload</h4>
+              <button id="btnRefreshBatches" class="btn-link btn-xs" type="button">Muat Ulang</button>
+            </div>
+            <div class="batch-table-wrap">
+              <table class="batch-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Tipe</th>
+                    <th>Nama File</th>
+                    <th>Oleh</th>
+                    <th>Waktu</th>
+                    <th>Masuk / Update</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="batchTableBody">
+                  <tr><td colspan="7" class="text-muted">Memuat riwayat...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: UPDATE KADAR LAB (K-O: Ni, Fe, MgO, SiO2, Co) -->
+        <div id="tabAssay" class="tab-pane hidden">
+          <div class="upload-dropzone" id="assayDropzone">
+            <input type="file" id="assayFileInput" accept=".xlsx,.csv" class="hidden" aria-label="Pilih file kadar lab" />
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="var(--accent)" stroke-width="1.8">
+              <path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/>
+            </svg>
+            <div class="dropzone-title">Klik atau seret file kadar <strong>.xlsx</strong> atau <strong>.csv</strong> ke sini</div>
+            <div class="dropzone-sub" id="assayDropzoneSub">
+              Menerima file ringkas Lab (<code>ID</code> + kolom kadar/kualitas) maupun file lengkap hasil <em>Unduh CSV</em>. Baris kosong otomatis dilewati dan <strong>tidak pernah menghapus</strong> data kadar lama.
+            </div>
+            <div id="selectedAssayBadge" class="selected-file hidden"></div>
+          </div>
+
+          <div class="upload-action-bar">
+            <a href="/api/templates/assay.xlsx" class="btn btn-outline btn-sm" download>Unduh Template Kadar (.xlsx)</a>
+            <a href="/api/templates/assay.csv" class="btn btn-outline btn-sm" download>Template (.csv)</a>
+            <button id="btnStartAssayUpload" class="btn btn-primary" type="button" disabled>Update Kadar Berdasarkan ID</button>
+          </div>
+
+          <div id="assayResultBox" class="upload-result hidden"></div>
+        </div>
+
+        <!-- TAB 3: RAPIHKAN LOKASI (MANUAL RENAME / MERGE + ALIAS) -->
+        <div id="tabLokasi" class="tab-pane hidden">
+          <p class="modal-desc">
+            Centang satu atau beberapa nama lokasi yang ingin digabung/dirapikan, lalu tentukan nama lokasi standar tujuannya.
+          </p>
+          <div class="loc-admin-grid">
+            <div class="loc-admin-col">
+              <label for="adminLocSearch">1. Pilih Lokasi Asal</label>
+              <input id="adminLocSearch" type="text" class="form-input form-input-sm" placeholder="Cari lokasi (mis. ZAMRUD14)..." />
+              <div id="adminLocChecklist" class="checklist-box admin-loc-list"></div>
+            </div>
+            <div class="loc-admin-col">
+              <label for="adminLocTarget">2. Nama Lokasi Standar Tujuan</label>
+              <input id="adminLocTarget" type="text" list="adminLocDatalist" class="form-input" placeholder="Ketik atau pilih (mis. ZAMRUD12)" />
+              <datalist id="adminLocDatalist"></datalist>
+              <label class="check-row mt-4">
+                <span class="check-left">
+                  <input type="checkbox" id="chkSaveAlias" checked />
+                  <span>Simpan sebagai aturan alias otomatis untuk upload berikutnya</span>
+                </span>
+              </label>
+              <button id="btnMergeLocations" type="button" class="btn btn-primary btn-sm w-full mt-4">
+                Gabungkan / Ubah Nama Lokasi
+              </button>
+              <div id="locMergeResult" class="upload-result hidden"></div>
+            </div>
+          </div>
+
+          <div class="batch-history-wrap">
+            <div class="section-head">
+              <h4 class="section-title">Aturan Alias Otomatis Tersimpan</h4>
+              <button id="btnRefreshAdminLoc" class="btn-link btn-xs" type="button">Muat Ulang</button>
+            </div>
+            <div id="aliasListBox" class="alias-list-box">
+              <div class="text-muted">Belum ada aturan alias kustom.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: UPLOAD MONITORING GEOTECH (PATOK LERENG) -->
+        <div id="tabGeotech" class="tab-pane hidden">
+          <div class="upload-dropzone" id="geotechDropzone">
+            <input type="file" id="geotechFileInput" accept=".xlsx" class="hidden" aria-label="Pilih file monitoring geotech" />
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="var(--accent)" stroke-width="1.8">
+              <polygon points="12 3 21 19 3 19"/>
+              <line x1="12" y1="9" x2="12" y2="14"/><circle cx="12" cy="17" r="0.8" fill="var(--accent)"/>
+            </svg>
+            <div class="dropzone-title">Klik atau seret file <strong>.xlsx</strong> monitoring geotech ke sini</div>
+            <div class="dropzone-sub">
+              Format <code>2026_Monitoring_Geotech.xlsx</code> (1 sheet = 1 area/pit, blok <code>NAMA PATOK</code>, <code>Koordinat Y/X/Z</code>, <code>BASE KOORDINAT</code>, dan baris tanggal pengukuran). Deviasi harian &amp; base (cm) dihitung otomatis.
+            </div>
+            <div id="selectedGeotechBadge" class="selected-file hidden"></div>
+          </div>
+
+          <div class="upload-action-bar">
+            <a href="/api/templates/geotech.xlsx" class="btn btn-outline btn-sm" download>Unduh Template Geotech (.xlsx)</a>
+            <button id="btnStartGeotechUpload" class="btn btn-primary" type="button" disabled>Proses &amp; Simpan Data Geotech</button>
+          </div>
+
+          <div id="geotechResultBox" class="upload-result hidden"></div>
+        </div>
+
+        <!-- TAB 5: UPLOAD LAYER SHAPEFILE (.ZIP / .GEOJSON) + SIMBOLOGI -->
+        <div id="tabVector" class="tab-pane hidden">
+          <div class="upload-dropzone" id="vectorDropzone">
+            <input type="file" id="vectorFileInput" accept=".zip,.geojson,.json" class="hidden" aria-label="Pilih file shapefile zip atau geojson" />
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="var(--accent)" stroke-width="1.8">
+              <polygon points="3 7 9 4 15 7 21 4 21 17 15 20 9 17 3 20 3 7"/>
+              <line x1="9" y1="4" x2="9" y2="17"/><line x1="15" y1="7" x2="15" y2="20"/>
+            </svg>
+            <div class="dropzone-title">Klik atau seret arsip <strong>.zip (Shapefile)</strong> atau <strong>.geojson</strong> ke sini</div>
+            <div class="dropzone-sub">
+              Arsip <code>.zip</code> berisi <code>.shp</code>, <code>.dbf</code>, <code>.shx</code> (dan opsional <code>.prj</code>). Mendukung <strong>Point</strong>, <strong>Line (Aliran Air / Jalan)</strong>, dan <strong>Polygon</strong> dengan label otomatis dari tabel atribut <code>.dbf</code>.
+            </div>
+            <div id="selectedVectorBadge" class="selected-file hidden"></div>
+          </div>
+
+          <div class="upload-action-bar" style="margin-bottom:8px;">
+            <a href="/api/templates/vector.geojson" class="btn btn-outline btn-sm" download>Unduh Contoh Layer (.geojson)</a>
+          </div>
+
+          <div id="vectorInspectSummary" class="vec-inspect-banner hidden"></div>
+
+          <div id="vectorUploadConfig" class="vec-config-wrap hidden">
+            <div class="vec-sym-grid">
+              <div class="field-group">
+                <label for="vecUpName">Nama Layer</label>
+                <input id="vecUpName" type="text" class="form-input form-input-sm" placeholder="Contoh: Aliran Air Pit Sam01" />
+              </div>
+              <div class="field-group">
+                <label for="vecUpCrs">Sistem Koordinat (CRS)</label>
+                <select id="vecUpCrs" class="form-select form-select-sm">
+                  <option value="auto" selected>Otomatis (.prj / {{ site_config.utm_label }})</option>
+                  <option value="EPSG:{{ site_config.utm_epsg }}">{{ site_config.utm_label }} (EPSG:{{ site_config.utm_epsg }})</option>
+                  <option value="EPSG:4326">WGS 84 Lat/Lon (EPSG:4326)</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="vecUpColor">Warna Utama / Outline</label>
+                <input id="vecUpColor" type="color" class="vec-color-input" value="#2dd4bf" />
+              </div>
+              <div class="field-group">
+                <label for="vecUpLabelField">Kolom Label (dari .dbf)</label>
+                <select id="vecUpLabelField" class="form-select form-select-sm">
+                  <option value="">— Tanpa Label —</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Point Symbology -->
+            <div id="vecUpPointFields" class="vec-sym-section hidden">
+              <div class="vec-sym-subhead">Simbologi Point</div>
+              <div class="vec-sym-grid vec-sym-grid-3">
+                <div class="field-group">
+                  <label for="vecUpPointShape">Bentuk Simbol</label>
+                  <select id="vecUpPointShape" class="form-select form-select-sm">
+                    <option value="circle">Lingkaran (&#9679;)</option>
+                    <option value="triangle">Segitiga (&#9650;)</option>
+                    <option value="square">Kotak (&#9632;)</option>
+                    <option value="diamond">Diamond (&#9670;)</option>
+                    <option value="star">Bintang (&#9733;)</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="vecUpPointSize">Ukuran (px)</label>
+                  <input id="vecUpPointSize" type="number" min="3" max="20" step="1" value="7" class="form-input form-input-sm" />
+                </div>
+                <div class="field-group">
+                  <label for="vecUpPointStroke">Warna Border</label>
+                  <input id="vecUpPointStroke" type="color" class="vec-color-input" value="#ffffff" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Line Symbology (including Aliran Air with Arrows & Road Casing) -->
+            <div id="vecUpLineFields" class="vec-sym-section hidden">
+              <div class="vec-sym-subhead">
+                <span>Simbologi Garis (Line)</span>
+                <div class="vec-preset-row">
+                  <button type="button" id="btnPresetWaterFlow" class="btn btn-outline btn-xs">Preset: Aliran Air &#9654;</button>
+                  <button type="button" id="btnPresetHaulRoad" class="btn btn-outline btn-xs">Preset: Jalan Tambang</button>
+                </div>
+              </div>
+              <div class="vec-sym-grid">
+                <div class="field-group">
+                  <label for="vecUpLineStyle">Gaya Garis</label>
+                  <select id="vecUpLineStyle" class="form-select form-select-sm">
+                    <option value="solid">Garis Solid</option>
+                    <option value="dashed">Garis Putus-putus (Dashed)</option>
+                    <option value="flow_arrow">Aliran Air — Panah Arah (&#9654;)</option>
+                    <option value="road_casing">Jalan Tambang — Garis Ber-Casing</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="vecUpLineWidth">Tebal Garis (px)</label>
+                  <input id="vecUpLineWidth" type="number" min="1" max="10" step="0.1" value="2.8" class="form-input form-input-sm" />
+                </div>
+              </div>
+              <div id="vecUpFlowOpts" class="vec-sym-grid hidden">
+                <div class="field-group">
+                  <label for="vecUpArrowSpacing">Jarak Antar Panah (px)</label>
+                  <input id="vecUpArrowSpacing" type="number" min="35" max="250" step="1" value="85" class="form-input form-input-sm" />
+                </div>
+                <div class="field-group vec-chk-align">
+                  <label class="vec-chk-label"><input type="checkbox" id="vecUpArrowReverse" /> Balik Arah Panah Aliran</label>
+                </div>
+              </div>
+              <div id="vecUpCasingOpts" class="vec-sym-grid hidden">
+                <div class="field-group">
+                  <label for="vecUpCasingColor">Warna Outline / Casing</label>
+                  <input id="vecUpCasingColor" type="color" class="vec-color-input" value="#0f172a" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Polygon Symbology -->
+            <div id="vecUpPolygonFields" class="vec-sym-section hidden">
+              <div class="vec-sym-subhead">Simbologi Polygon</div>
+              <div class="vec-sym-grid vec-sym-grid-3">
+                <div class="field-group">
+                  <label for="vecUpFillColor">Warna Isi (Fill)</label>
+                  <input id="vecUpFillColor" type="color" class="vec-color-input" value="#facc15" />
+                </div>
+                <div class="field-group">
+                  <label for="vecUpFillOpacity">Transparansi Fill (%)</label>
+                  <input id="vecUpFillOpacity" type="number" min="0" max="85" step="1" value="16" class="form-input form-input-sm" />
+                </div>
+                <div class="field-group">
+                  <label for="vecUpPolyWidth">Tebal Outline (px)</label>
+                  <input id="vecUpPolyWidth" type="number" min="0.5" max="8" step="0.1" value="2.2" class="form-input form-input-sm" />
+                </div>
+              </div>
+              <label class="vec-chk-label mt-4"><input type="checkbox" id="vecUpPolyDash" /> Outline Putus-putus (Dashed)</label>
+            </div>
+
+            <!-- Label Styling -->
+            <div class="vec-sym-section">
+              <div class="vec-sym-subhead">Gaya Teks Label</div>
+              <div class="vec-sym-grid vec-sym-grid-3">
+                <div class="field-group">
+                  <label for="vecUpLabelColor">Warna Teks</label>
+                  <input id="vecUpLabelColor" type="color" class="vec-color-input" value="#0f172a" />
+                </div>
+                <div class="field-group">
+                  <label for="vecUpLabelHalo">Warna Halo / Latar</label>
+                  <input id="vecUpLabelHalo" type="color" class="vec-color-input" value="#ffffff" />
+                </div>
+                <div class="field-group">
+                  <label for="vecUpLabelSize">Ukuran Font (px)</label>
+                  <input id="vecUpLabelSize" type="number" min="9" max="20" step="1" value="12" class="form-input form-input-sm" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="upload-action-bar">
+            <button id="btnStartVectorUpload" class="btn btn-primary" type="button" disabled>Simpan Layer Shapefile</button>
+          </div>
+
+          <div id="vectorResultBox" class="upload-result hidden"></div>
+        </div>
+
+        <!-- TAB 6: PENGATURAN SITE (BRANDING, KOMODITAS, UTM, MODUL & TARP) -->
+        <div id="tabSettings" class="tab-pane hidden">
+          <p class="modal-desc">
+            Atur identitas perusahaan, profil komoditas, zona UTM, modul aktif, dan ambang batas TARP Geotech langsung dari browser (tersimpan di database, tanpa edit <code>.env</code>).
+          </p>
+
+          <div class="vec-sym-section">
+            <div class="vec-sym-subhead">1. Identitas &amp; Branding Perusahaan</div>
+            <div class="vec-sym-grid vec-sym-grid-3">
+              <div class="field-group">
+                <label for="setAppTitle">Judul Aplikasi</label>
+                <input id="setAppTitle" type="text" class="form-input form-input-sm" maxlength="120" placeholder="Geospatial Survey & Geotech Dashboard" />
+              </div>
+              <div class="field-group">
+                <label for="setCompanyName">Nama Perusahaan (Kop Laporan)</label>
+                <input id="setCompanyName" type="text" class="form-input form-input-sm" maxlength="120" placeholder="PT. Tambang Nusantara" />
+              </div>
+              <div class="field-group">
+                <label for="setDeptName">Departemen / Divisi</label>
+                <input id="setDeptName" type="text" class="form-input form-input-sm" maxlength="80" placeholder="SURVEY / GEOTECH" />
+              </div>
+            </div>
+            <div class="vec-sym-grid" style="margin-top:8px;align-items:center;">
+              <div class="field-group">
+                <label for="setLogoFile">Logo Perusahaan (PNG / SVG / JPG, maks 200 KB)</label>
+                <input id="setLogoFile" type="file" accept="image/png,image/svg+xml,image/jpeg,image/webp" class="form-input form-input-sm" />
+              </div>
+              <div class="field-group" style="display:flex;align-items:center;gap:10px;padding-top:16px;">
+                <img id="setLogoPreview" src="{{ site_config.logo_data_url or url_for('static', filename='favicon.svg') }}" alt="Preview Logo" width="34" height="34" style="border-radius:8px;object-fit:contain;border:1px solid var(--border);background:var(--surf-2);" />
+                <button id="btnClearLogo" type="button" class="btn btn-outline btn-xs">Pakai Logo Default</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="vec-sym-section" style="margin-top:10px;">
+            <div class="vec-sym-subhead">2. Profil Komoditas &amp; Modul Aktif</div>
+            <div class="vec-sym-grid">
+              <div class="field-group">
+                <label for="setCommodityProfile">Profil Komoditas</label>
+                <select id="setCommodityProfile" class="form-select form-select-sm">
+                  <option value="nickel">Nickel Laterite (Ni, Fe, MgO, SiO2, Co)</option>
+                  <option value="coal">Coal / Batubara (CV/GAR, TM, IM, Ash, TS)</option>
+                  <option value="gold">Gold &amp; Copper (Au, Ag, Cu)</option>
+                  <option value="bauxite">Bauxite (Al2O3, SiO2, Fe2O3, R-SiO2)</option>
+                  <option value="general">General Survey (Tanpa Kadar Lab)</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="setLocationRules">Aturan Sanitasi Nama Lokasi</label>
+                <select id="setLocationRules" class="form-select form-select-sm">
+                  <option value="none">Standar / Umum (Hanya Alias DB)</option>
+                  <option value="ceria">Preset Pit Ceria Corp</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-group" style="margin-top:8px;">
+              <span class="field-label">Modul Aktif</span>
+              <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:4px;">
+                <label class="vec-chk-label"><input type="checkbox" class="set-mod-chk" value="points" checked /> Titik Survey / Assay</label>
+                <label class="vec-chk-label"><input type="checkbox" class="set-mod-chk" value="geotech" checked /> Patok Geotech</label>
+                <label class="vec-chk-label"><input type="checkbox" class="set-mod-chk" value="ortho" checked /> Orthophoto</label>
+                <label class="vec-chk-label"><input type="checkbox" class="set-mod-chk" value="dem" checked /> DEM LiDAR</label>
+                <label class="vec-chk-label"><input type="checkbox" class="set-mod-chk" value="vector" checked /> Layer SHP</label>
+              </div>
+            </div>
+          </div>
+
+          <div class="vec-sym-section" style="margin-top:10px;">
+            <div class="vec-sym-subhead">3. Sistem Koordinat (UTM) &amp; Peta Default</div>
+            <div class="vec-sym-grid">
+              <div class="field-group">
+                <label for="setUtmPreset">Pilihan Cepat Zona UTM Indonesia</label>
+                <select id="setUtmPreset" class="form-select form-select-sm"></select>
+              </div>
+              <div class="field-group">
+                <label for="setUtmEpsg">Kode EPSG (Manual / Custom)</label>
+                <input id="setUtmEpsg" type="number" min="1000" max="99999" class="form-input form-input-sm" placeholder="32751" />
+              </div>
+            </div>
+            <div class="vec-sym-grid vec-sym-grid-3" style="margin-top:8px;">
+              <div class="field-group">
+                <label for="setMapLon">Center Longitude</label>
+                <input id="setMapLon" type="number" step="0.001" class="form-input form-input-sm" placeholder="117.5" />
+              </div>
+              <div class="field-group">
+                <label for="setMapLat">Center Latitude</label>
+                <input id="setMapLat" type="number" step="0.001" class="form-input form-input-sm" placeholder="-2.0" />
+              </div>
+              <div class="field-group">
+                <label for="setMapZoom">Default Zoom</label>
+                <input id="setMapZoom" type="number" step="0.5" min="3" max="20" class="form-input form-input-sm" placeholder="12" />
+              </div>
+            </div>
+          </div>
+
+          <div class="vec-sym-section" style="margin-top:10px;">
+            <div class="vec-sym-subhead">4. Standar TARP Patok Monitoring Geotech (cm)</div>
+            <div class="vec-sym-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+              <div class="field-group">
+                <label for="setGeoSafety">Safety Radius (cm)</label>
+                <input id="setGeoSafety" type="number" step="0.5" min="0.5" class="form-input form-input-sm" value="10" />
+              </div>
+              <div class="field-group">
+                <label for="setTarp1">Batas Aman (&lt; cm)</label>
+                <input id="setTarp1" type="number" step="0.5" min="0.1" class="form-input form-input-sm" value="1" />
+              </div>
+              <div class="field-group">
+                <label for="setTarp2">Batas Medium (&lt; cm)</label>
+                <input id="setTarp2" type="number" step="0.5" min="0.2" class="form-input form-input-sm" value="5" />
+              </div>
+              <div class="field-group">
+                <label for="setTarp3">Batas Tinggi (&le; cm)</label>
+                <input id="setTarp3" type="number" step="0.5" min="0.5" class="form-input form-input-sm" value="10" />
+              </div>
+            </div>
+          </div>
+
+          <div class="upload-action-bar" style="margin-top:12px;">
+            <button id="btnResetSiteSettings" class="btn btn-outline btn-sm" type="button">Reset ke Default .env</button>
+            <button id="btnSaveSiteSettings" class="btn btn-primary" type="button">Simpan &amp; Terapkan Pengaturan</button>
+          </div>
+
+          <div id="siteSettingsResult" class="upload-result hidden"></div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ── MODAL EXPORT LAPORAN GEOTECH EXCEL (.XLSX) — ADMIN ONLY ──────────── -->
+  <dialog id="geotechReportModal" class="modal-dialog modal-sm" closedby="any" aria-labelledby="geoReportTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="geoReportTitle">Export Laporan Geotech (.xlsx)</h3>
+        <button type="button" class="modal-close" data-close="geotechReportModal" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="geotechReportForm" class="modal-body">
+        <p class="modal-desc">
+          Menghasilkan workbook Excel siap lapor berisi <strong>Ringkasan</strong>, <strong>Detail Pengukuran</strong>, <strong>Grafik Tren</strong>, dan <strong>Capture Peta Lokasi UTM 51S</strong>.
+        </p>
+
+        <div class="field-group">
+          <label>Jenis Laporan</label>
+          <div class="geotech-report-mode-tabs" role="group" aria-label="Jenis Laporan Geotech">
+            <button type="button" class="geotech-pill active" data-report-mode="daily">Harian (Daily)</button>
+            <button type="button" class="geotech-pill" data-report-mode="weekly">Mingguan (Weekly)</button>
+          </div>
+        </div>
+
+        <div id="geoRepDailyWrap" class="field-group">
+          <label for="geoRepDailyDate">Tanggal Laporan Harian</label>
+          <input id="geoRepDailyDate" type="date" class="form-input" required />
+        </div>
+
+        <div id="geoRepWeeklyWrap" class="geotech-ctrl-row hidden">
+          <div class="field-group flex-1">
+            <label for="geoRepStartDate">Dari Tanggal</label>
+            <input id="geoRepStartDate" type="date" class="form-input" />
+          </div>
+          <div class="field-group flex-1">
+            <label for="geoRepEndDate">Sampai Tanggal</label>
+            <input id="geoRepEndDate" type="date" class="form-input" />
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="geoRepAreaSelect">Filter Area / Pit</label>
+          <select id="geoRepAreaSelect" class="form-select">
+            <option value="">Semua Area</option>
+          </select>
+        </div>
+
+        <div id="geoReportError" class="form-error hidden"></div>
+        <button id="btnDownloadGeotechExcel" type="submit" class="btn btn-primary w-full">
+          Download Laporan Excel (.xlsx)
+        </button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- ── MODAL EDIT SIMBOLOGI LAYER SHAPEFILE (ADMIN ONLY) ────────────────── -->
+  <dialog id="vectorStyleModal" class="modal-dialog modal-sm" closedby="any" aria-labelledby="vecEdTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="vecEdTitle">Edit Simbologi Layer</h3>
+        <button type="button" class="modal-close" data-close="vectorStyleModal" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="vectorStyleForm" class="modal-body" novalidate>
+        <div class="vec-sym-grid">
+          <div class="field-group">
+            <label for="vecEdName">Nama Layer</label>
+            <input id="vecEdName" type="text" class="form-input form-input-sm" required />
+          </div>
+          <div class="field-group">
+            <label for="vecEdColor">Warna Utama / Outline</label>
+            <input id="vecEdColor" type="color" class="vec-color-input" value="#2dd4bf" />
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="vecEdLabelField">Kolom Label (dari .dbf)</label>
+          <select id="vecEdLabelField" class="form-select form-select-sm">
+            <option value="">— Tanpa Label —</option>
+          </select>
+        </div>
+
+        <div id="vecEdPointFields" class="vec-sym-section hidden">
+          <div class="vec-sym-grid vec-sym-grid-3">
+            <div class="field-group">
+              <label for="vecEdPointShape">Simbol</label>
+              <select id="vecEdPointShape" class="form-select form-select-sm">
+                <option value="circle">Lingkaran (&#9679;)</option>
+                <option value="triangle">Segitiga (&#9650;)</option>
+                <option value="square">Kotak (&#9632;)</option>
+                <option value="diamond">Diamond (&#9670;)</option>
+                <option value="star">Bintang (&#9733;)</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="vecEdPointSize">Ukuran</label>
+              <input id="vecEdPointSize" type="number" min="3" max="20" step="1" value="7" class="form-input form-input-sm" />
+            </div>
+            <div class="field-group">
+              <label for="vecEdPointStroke">Border</label>
+              <input id="vecEdPointStroke" type="color" class="vec-color-input" value="#ffffff" />
+            </div>
+          </div>
+        </div>
+
+        <div id="vecEdLineFields" class="vec-sym-section hidden">
+          <div class="vec-preset-row mb-6">
+            <button type="button" id="btnEdPresetWaterFlow" class="btn btn-outline btn-xs">Preset: Aliran Air &#9654;</button>
+            <button type="button" id="btnEdPresetHaulRoad" class="btn btn-outline btn-xs">Preset: Jalan Tambang</button>
+          </div>
+          <div class="vec-sym-grid">
+            <div class="field-group">
+              <label for="vecEdLineStyle">Gaya Garis</label>
+              <select id="vecEdLineStyle" class="form-select form-select-sm">
+                <option value="solid">Garis Solid</option>
+                <option value="dashed">Garis Putus-putus</option>
+                <option value="flow_arrow">Aliran Air — Panah (&#9654;)</option>
+                <option value="road_casing">Jalan Tambang — Casing</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="vecEdLineWidth">Tebal (px)</label>
+              <input id="vecEdLineWidth" type="number" min="1" max="10" step="0.1" value="2.8" class="form-input form-input-sm" />
+            </div>
+          </div>
+          <div id="vecEdFlowOpts" class="vec-sym-grid hidden">
+            <div class="field-group">
+              <label for="vecEdArrowSpacing">Jarak Panah (px)</label>
+              <input id="vecEdArrowSpacing" type="number" min="35" max="250" step="1" value="85" class="form-input form-input-sm" />
+            </div>
+            <div class="field-group vec-chk-align">
+              <label class="vec-chk-label"><input type="checkbox" id="vecEdArrowReverse" /> Balik Arah Panah</label>
+            </div>
+          </div>
+          <div id="vecEdCasingOpts" class="vec-sym-grid hidden">
+            <div class="field-group">
+              <label for="vecEdCasingColor">Warna Casing</label>
+              <input id="vecEdCasingColor" type="color" class="vec-color-input" value="#0f172a" />
+            </div>
+          </div>
+        </div>
+
+        <div id="vecEdPolygonFields" class="vec-sym-section hidden">
+          <div class="vec-sym-grid vec-sym-grid-3">
+            <div class="field-group">
+              <label for="vecEdFillColor">Warna Fill</label>
+              <input id="vecEdFillColor" type="color" class="vec-color-input" value="#facc15" />
+            </div>
+            <div class="field-group">
+              <label for="vecEdFillOpacity">Fill (%)</label>
+              <input id="vecEdFillOpacity" type="number" min="0" max="85" step="1" value="16" class="form-input form-input-sm" />
+            </div>
+            <div class="field-group">
+              <label for="vecEdPolyWidth">Outline (px)</label>
+              <input id="vecEdPolyWidth" type="number" min="0.5" max="8" step="0.1" value="2.2" class="form-input form-input-sm" />
+            </div>
+          </div>
+          <label class="vec-chk-label mt-4"><input type="checkbox" id="vecEdPolyDash" /> Outline Putus-putus</label>
+        </div>
+
+        <div class="vec-sym-section">
+          <div class="vec-sym-grid vec-sym-grid-3">
+            <div class="field-group">
+              <label for="vecEdLabelColor">Teks Label</label>
+              <input id="vecEdLabelColor" type="color" class="vec-color-input" value="#0f172a" />
+            </div>
+            <div class="field-group">
+              <label for="vecEdLabelHalo">Halo Label</label>
+              <input id="vecEdLabelHalo" type="color" class="vec-color-input" value="#ffffff" />
+            </div>
+            <div class="field-group">
+              <label for="vecEdLabelSize">Font (px)</label>
+              <input id="vecEdLabelSize" type="number" min="9" max="20" step="1" value="12" class="form-input form-input-sm" />
+            </div>
+          </div>
+        </div>
+
+        <div id="vecEdError" class="form-error hidden"></div>
+        <button id="btnSaveVectorStyle" type="submit" class="btn btn-primary w-full">Simpan Simbologi</button>
+      </form>
+    </div>
+  </dialog>
+
+  <script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='vendor/maplibre-gl.js') }}"></script>
+  <script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/dashboard.js') }}?v={{ asset_v }}"></script>
+  <script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/ortho.js') }}?v={{ asset_v }}"></script>
+  <script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/dem.js') }}?v={{ asset_v }}"></script>
+  <script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/vector.js') }}?v={{ asset_v }}"></script>
+  <script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/geotech.js') }}?v={{ asset_v }}"></script>
+  <script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/auth-admin.js') }}?v={{ asset_v }}"></script>
+</body>
+</html>
